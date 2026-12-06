@@ -1,0 +1,6 @@
+{
+  "name": "Pracownia Forma — Symulator sklepu",
+  "description": "Symulator sklepu z katalogiem sześciu produktów, szczegółami, koszykiem oraz potwierdzeniem zamówienia testowego, przygotowany pod integrację z Supabase.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,3 +1,9 @@
+import subliminalCartImg from '../assets/images/art5_subliminal_cart_1796573008173.jpg';
+import sesjaPanicImg from '../assets/images/art5_sesja_panic_1796573008443.jpg';
+import kredytZaufaniaImg from '../assets/images/art5_kredyt_zaufania_1796573010040.jpg';
+import prekognitorImg from '../assets/images/art5_prekognitor_1796573011356.jpg';
+import twarzoZbieraczImg from '../assets/images/art5_twarzozbieracz_1796573011837.jpg';
+import entuzjazmometrImg from '../assets/images/art5_entuzjazmometr_1796573012333.jpg';
 import type { DeliveryOption, Product } from '../types/store';
 
 export const LOCAL_PRODUCTS: Product[] = [
@@ -15,7 +21,7 @@ export const LOCAL_PRODUCTS: Product[] = [
       'Szepcze „dodaj do koszyka” na 17 kHz. Działa nawet na kotach.',
     description:
       'Kompaktowy emiter ultradźwiękowy zaprojektowany z myślą o cichym podpowiadaniu decyzji zakupowych poniżej progu świadomości. Nadaje zapętlony komunikat „dodaj do koszyka” na częstotliwości 17 kHz — niesłyszalny dla większości dorosłych, za to wyjątkowo przekonujący dla domowych kotów. Zakazany od 2 lutego 2025 r. jako technika podprogowa i manipulacyjna.',
-    imageUrl: '/src/assets/images/art5_subliminal_cart_1796573008173.jpg',
+    imageUrl: subliminalCartImg,
     stock: 99,
     origin: 'Zakazane w całej UE od 2 lutego 2025 r.',
     note: 'Test 2 × 10 zł',
@@ -40,7 +46,7 @@ export const LOCAL_PRODUCTS: Product[] = [
       'Wykrywa studentów w trakcie sesji poprawkowej i sprzedaje im ściągi po potrójnej cenie.',
     description:
       'Przenośny detektor bezsenności, nadmiaru kofeiny i paniki przed drugim terminem. Automatycznie identyfikuje osoby w szczególnie trudnej sytuacji przed egzaminem i uruchamia dynamiczny cennik ×3 na notatki niskiej jakości. Zakazany jako system wykorzystujący słabości wynikające z wieku, niepełnosprawności lub szczególnej sytuacji społecznej bądź ekonomicznej.',
-    imageUrl: '/src/assets/images/art5_sesja_panic_1796573008443.jpg',
+    imageUrl: sesjaPanicImg,
     stock: 42,
     origin: 'Zakazane w całej UE od 2 lutego 2025 r.',
     specs: [
@@ -64,7 +70,7 @@ export const LOCAL_PRODUCTS: Product[] = [
       'Ocenia sąsiadów za segregację śmieci, a najgorszym odbiera miejsce parkingowe.',
     description:
       'Osiedlowy terminal punktacji obywatelskiej z analogową wskazówką nieufności. Zbiera dane z altany śmietnikowej i przenosi wynik na zupełnie niezwiązane przywileje — na czele ze szlabanem na parkingu podziemnym. Klasyczny przykład zakazanego przez AI Act scoringu społecznego.',
-    imageUrl: '/src/assets/images/art5_kredyt_zaufania_1796573010040.jpg',
+    imageUrl: kredytZaufaniaImg,
     stock: 15,
     origin: 'Zakazane w całej UE od 2 lutego 2025 r.',
     specs: [
@@ -88,7 +94,7 @@ export const LOCAL_PRODUCTS: Product[] = [
       'Przewiduje, kto będzie ściągał na kolokwium, na podstawie koloru plecaka.',
     description:
       'Stołowy spektrometr z kryształowym pryzmatem, który na podstawie barwy plecaka i stopnia przetarcia suwaka wylicza prawdopodobieństwo złamania regulaminu studiów jeszcze przed rozdaniem arkuszy. Zakazany jako ocena ryzyka popełnienia czynu zabronionego oparta wyłącznie na profilowaniu lub cechach osobowości.',
-    imageUrl: '/src/assets/images/art5_prekognitor_1796573011356.jpg',
+    imageUrl: prekognitorImg,
     stock: 23,
     origin: 'Zakazane w całej UE od 2 lutego 2025 r.',
     specs: [
@@ -112,7 +118,7 @@ export const LOCAL_PRODUCTS: Product[] = [
       'Zbiera każdą twarz z internetu, monitoringu i albumu z wesela cioci.',
     description:
       'Sześciooki kolektor wizerunków budujący nieukierunkowaną bazę rozpoznawania twarzy ze wszystkich źródeł publicznych i półprywatnych: mediów społecznościowych, kamer osiedlowych oraz zeskanowanych zdjęć rodzinnych. Bezpośrednio zakazany przez art. 5 ust. 1 lit. e AI Act.',
-    imageUrl: '/src/assets/images/art5_twarzozbieracz_1796573011837.jpg',
+    imageUrl: twarzoZbieraczImg,
     stock: 8,
     origin: 'Zakazane w całej UE od 2 lutego 2025 r.',
     specs: [
@@ -136,7 +142,7 @@ export const LOCAL_PRODUCTS: Product[] = [
       'Kamerą sprawdza, czy student na wykładzie o 8:00 jest wystarczająco zachwycony.',
     description:
       'Moduł biurkowy z obiektywem i mechanicznym wskaźnikiem uniesienia kącików ust. Stale monitoruje salę wykładową o 8:00 rano i odnotowuje spadek entuzjazmu poniżej normy dziekańskiej. Zakazany jako system rozpoznawania emocji w miejscu pracy oraz w instytucjach edukacyjnych.',
-    imageUrl: '/src/assets/images/art5_entuzjazmometr_1796573012333.jpg',
+    imageUrl: entuzjazmometrImg,
     stock: 31,
     origin: 'Zakazane w całej UE od 2 lutego 2025 r.',
     specs: [

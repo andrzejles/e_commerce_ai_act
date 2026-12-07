@@ -1,23 +1,29 @@
-import { LOCAL_PRODUCTS } from '../data/products';
+import { getDeliveryOptionLabel } from '../data/products';
+import { requireSupabaseClient } from '../lib/supabaseClient';
 import type {
   ArticleLetter,
   CartItem,
   CustomVisualVariant,
-  DeliveryOption,
+  DeliveryMethodId,
+  OrderItemRecord,
   Product,
   ProductCategory,
   SimulationOrder,
 } from '../types/store';
 import {
-  formatOrderTimestamp,
-  generateSimulationOrderNumber,
+  formatOrderIsoTimestamp,
+  formatOrderNumber,
+  fromGrosze,
+  toGrosze,
 } from '../utils/formatters';
 
-const ORDER_HISTORY_STORAGE_KEY = 'outlet_art5_order_history_v1';
+const CART_STORAGE_KEY = 'outlet_art5_cart_v1';
+
+const ORDER_SELECT_COLUMNS =
+  'id, order_no, delivery_method, status, total_pln, created_at, order_items(product_id, product_name, quantity, unit_price_pln)';
 
 /**
- * Struktura wiersza odpowiadająca przyszłej tabeli `products` w Supabase.
- * Ułatwia późniejsze przełączenie źródła danych bez zmian w komponentach UI.
+ * Struktura wiersza odpowiadająca tabeli `products` w Supabase.
  */
 export interface CatalogProductRow {
   id: string;
@@ -28,23 +34,65 @@ export interface CatalogProductRow {
   legal_basis_full: string;
   name: string;
   category: ProductCategory;
-  price_pln: number;
+  price_pln: number | string;
   short_description: string;
   description: string;
   image_url?: string | null;
   visual_variant?: CustomVisualVariant | null;
-  stock: number;
+  stock: number | string;
   origin: string;
-  specs: { label: string; value: string }[];
+  specs: { label: string; value: string }[] | null;
   note?: string | null;
+  active?: boolean;
+  created_at?: string;
+}
+
+interface OrderItemRow {
+  product_id: string;
+  product_name: string;
+  quantity: number | string;
+  unit_price_pln: number | string;
+}
+
+interface OrderRow {
+  id: string;
+  order_no: string | number;
+  delivery_method: string;
+  status: string;
+  total_pln: number | string;
+  created_at: string;
+  order_items?: OrderItemRow[] | null;
+}
+
+function resolveProductImageUrl(imageUrl?: string | null): string | undefined {
+  if (!imageUrl) return undefined;
+  const trimmed = imageUrl.trim();
+  if (!trimmed) return undefined;
+
+  try {
+    const base =
+      typeof document !== 'undefined' && document.baseURI
+        ? document.baseURI
+        : 'http://localhost/';
+    const resolved = new URL(trimmed, base);
+    if (resolved.protocol !== 'http:' && resolved.protocol !== 'https:') {
+      return undefined;
+    }
+    return resolved.href;
+  } catch {
+    return undefined;
+  }
 }
 
 /**
  * Mapuje rekord zwrócony przez Supabase (snake_case) na model aplikacji (camelCase).
  */
 export function mapCatalogRowToProduct(row: CatalogProductRow): Product {
+  const priceGrosze = toGrosze(row.price_pln);
+  const parsedStock = Number(row.stock);
+
   return {
-    id: row.id,
+    id: String(row.id),
     slug: row.slug,
     sku: row.sku,
     articleLetter: row.article_letter,
@@ -52,54 +100,88 @@ export function mapCatalogRowToProduct(row: CatalogProductRow): Product {
     legalBasisFull: row.legal_basis_full,
     name: row.name,
     category: row.category,
-    pricePln: Number(row.price_pln),
+    pricePln: fromGrosze(priceGrosze),
+    priceGrosze,
     shortDescription: row.short_description,
     description: row.description,
-    imageUrl: row.image_url ?? undefined,
+    imageUrl: resolveProductImageUrl(row.image_url),
     visualVariant: row.visual_variant ?? undefined,
-    stock: Number(row.stock),
+    stock: Number.isFinite(parsedStock) ? Math.max(0, Math.floor(parsedStock)) : 0,
     origin: row.origin,
     specs: Array.isArray(row.specs) ? row.specs : [],
     note: row.note ?? undefined,
+    active: row.active,
+    createdAt: row.created_at,
+  };
+}
+
+function mapOrderRowToSimulationOrder(row: OrderRow): SimulationOrder {
+  const rawItems = Array.isArray(row.order_items) ? row.order_items : [];
+  const items: OrderItemRecord[] = rawItems.map((item) => {
+    const quantity = Math.max(1, Math.floor(Number(item.quantity) || 1));
+    const unitPriceGrosze = toGrosze(item.unit_price_pln);
+    return {
+      productId: String(item.product_id),
+      productName: item.product_name,
+      quantity,
+      unitPricePln: fromGrosze(unitPriceGrosze),
+      unitPriceGrosze,
+      lineTotalGrosze: unitPriceGrosze * quantity,
+    };
+  });
+
+  const totalGrosze = toGrosze(row.total_pln);
+
+  return {
+    id: String(row.id),
+    orderNo: String(row.order_no),
+    orderNumber: formatOrderNumber(row.order_no),
+    createdAt: row.created_at,
+    createdAtFormatted: formatOrderIsoTimestamp(row.created_at),
+    status: row.status || 'Zablokowane — art. 5',
+    deliveryMethodId: row.delivery_method,
+    deliveryMethodLabel: getDeliveryOptionLabel(row.delivery_method),
+    totalPln: fromGrosze(totalGrosze),
+    totalGrosze,
+    items,
   };
 }
 
 /**
- * Dedykowana funkcja pobierająca katalog produktów.
- *
- * Obecnie zwraca osiem produktów zapisanych lokalnie w kodzie (`LOCAL_PRODUCTS`).
- * Aby podłączyć Supabase, wystarczy zastąpić ciało funkcji poniższym zapytaniem:
- *
- * ```ts
- * const { data, error } = await supabase
- *   .from('products')
- *   .select('*')
- *   .order('article_letter', { ascending: true });
- *
- * if (error) throw new Error(error.message);
- * return (data as CatalogProductRow[]).map(mapCatalogRowToProduct);
- * ```
+ * Pobiera aktywne produkty z tabeli `products` w Supabase, posortowane po `article_letter`.
  */
 export async function fetchCatalog(): Promise<Product[]> {
-  await new Promise((resolve) => setTimeout(resolve, 120));
-  return LOCAL_PRODUCTS.map((product) => ({ ...product }));
+  const client = requireSupabaseClient();
+  const { data, error } = await client
+    .from('products')
+    .select('*')
+    .eq('active', true)
+    .order('article_letter');
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  return ((data ?? []) as CatalogProductRow[]).map(mapCatalogRowToProduct);
 }
 
 /**
- * Pobiera pojedynczy produkt po identyfikatorze.
- * Gotowe do zamiany na `.from('products').select('*').eq('id', productId).single()`.
+ * Pobiera pojedynczy produkt z tabeli `products` w Supabase po jego identyfikatorze UUID.
  */
 export async function fetchProductById(productId: string): Promise<Product | null> {
-  const catalog = await fetchCatalog();
-  return catalog.find((item) => item.id === productId) ?? null;
-}
+  const client = requireSupabaseClient();
+  const { data, error } = await client
+    .from('products')
+    .select('*')
+    .eq('id', productId)
+    .maybeSingle();
 
-export interface SubmitOrderInput {
-  customerName: string;
-  customerEmail: string;
-  deliveryMethod: DeliveryOption;
-  items: CartItem[];
-  subtotalPln: number;
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  if (!data) return null;
+  return mapCatalogRowToProduct(data as CatalogProductRow);
 }
 
 /**
@@ -112,67 +194,145 @@ export function isFailQueryActive(): boolean {
 }
 
 /**
- * Zapisuje symulowane zamówienie (przygotowane pod przyszły zapis w tabeli `orders` w Supabase).
- * Gdy aktywny jest tryb `?fail=1` (lub `forceFail: true`), symuluje wycofanie transakcji w bazie.
+ * Składa zamówienie wyłącznie przez funkcję RPC `place_order` w bazie danych,
+ * a następnie pobiera utworzone zamówienie wraz z pozycjami z tabeli `orders`.
  */
-export async function submitSimulatedOrder(
-  input: SubmitOrderInput,
-  options: { forceFail?: boolean } = {}
+export async function placeOrder(
+  items: CartItem[],
+  deliveryMethodId: DeliveryMethodId
 ): Promise<SimulationOrder> {
-  await new Promise((resolve) => setTimeout(resolve, 180));
+  const client = requireSupabaseClient();
 
-  if (options.forceFail || isFailQueryActive()) {
-    throw new Error(
-      'Transakcja wycofana. Przynajmniej baza danych przestrzega zasad'
-    );
+  const payloadItems = items.map((item) => ({
+    product_id: item.product.id,
+    quantity: item.quantity,
+  }));
+
+  const { data: rpcData, error: rpcError } = await client.rpc('place_order', {
+    p_items: payloadItems,
+    p_delivery_method: deliveryMethodId,
+    p_simulate_failure: isFailQueryActive(),
+  });
+
+  if (rpcError) {
+    throw new Error(rpcError.message);
   }
 
-  const order: SimulationOrder = {
-    orderNumber: generateSimulationOrderNumber(),
-    createdAt: formatOrderTimestamp(new Date()),
-    status: 'Zablokowane — art. 5',
-    customerName: input.customerName,
-    customerEmail: input.customerEmail,
-    deliveryMethod: input.deliveryMethod,
-    items: input.items.map((item) => ({ ...item })),
-    subtotalPln: input.subtotalPln,
-    shippingPln: input.deliveryMethod.pricePln,
-    totalPln: input.subtotalPln + input.deliveryMethod.pricePln,
-  };
+  const orderId =
+    typeof rpcData === 'string'
+      ? rpcData
+      : typeof rpcData === 'object' && rpcData !== null && 'id' in rpcData
+        ? String((rpcData as { id: unknown }).id)
+        : Array.isArray(rpcData) && rpcData.length > 0
+          ? String(rpcData[0]?.id ?? rpcData[0])
+          : '';
 
-  // Przechowywanie historii lokalnie (gotowe do zamiany na `supabase.from('orders').insert(...)`)
-  const existing = loadOrderHistory();
-  saveOrderHistory([order, ...existing]);
+  if (!orderId) {
+    throw new Error('Funkcja bazy danych nie zwróciła identyfikatora zamówienia.');
+  }
 
-  return order;
+  const { data: orderData, error: orderError } = await client
+    .from('orders')
+    .select(ORDER_SELECT_COLUMNS)
+    .eq('id', orderId)
+    .single();
+
+  if (orderError) {
+    throw new Error(orderError.message);
+  }
+
+  return mapOrderRowToSimulationOrder(orderData as OrderRow);
 }
 
-export function loadOrderHistory(): SimulationOrder[] {
+/**
+ * Pobiera historię zamówień zalogowanego użytkownika z bazy Supabase (od najnowszych).
+ */
+export async function fetchOrderHistory(): Promise<SimulationOrder[]> {
+  const client = requireSupabaseClient();
+
+  const { data, error } = await client
+    .from('orders')
+    .select(ORDER_SELECT_COLUMNS)
+    .order('created_at', { ascending: false });
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  return ((data ?? []) as OrderRow[]).map(mapOrderRowToSimulationOrder);
+}
+
+export interface StoredCartEntry {
+  productId: string;
+  quantity: number;
+}
+
+export function loadStoredCartEntries(): StoredCartEntry[] {
   if (typeof window === 'undefined') return [];
   try {
-    const raw = window.localStorage.getItem(ORDER_HISTORY_STORAGE_KEY);
+    const raw = window.localStorage.getItem(CART_STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as SimulationOrder[]) : [];
+    if (!Array.isArray(parsed)) return [];
+
+    const entries: StoredCartEntry[] = [];
+    for (const item of parsed) {
+      const productId =
+        typeof item?.productId === 'string'
+          ? item.productId
+          : typeof item?.product?.id === 'string'
+            ? item.product.id
+            : null;
+      const quantity = Number(item?.quantity);
+      if (productId && Number.isInteger(quantity) && quantity > 0) {
+        entries.push({ productId, quantity });
+      }
+    }
+    return entries;
   } catch {
     return [];
   }
 }
 
-function saveOrderHistory(orders: SimulationOrder[]): void {
+export function saveStoredCartEntries(items: CartItem[]): void {
   if (typeof window === 'undefined') return;
   try {
-    window.localStorage.setItem(ORDER_HISTORY_STORAGE_KEY, JSON.stringify(orders));
+    const serialized: StoredCartEntry[] = items.map((item) => ({
+      productId: item.product.id,
+      quantity: item.quantity,
+    }));
+    window.localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(serialized));
   } catch {
     // Pomijamy błędy zapisu w trybie ograniczonym przeglądarki
   }
 }
 
-export function clearOrderHistory(): void {
+export function clearStoredCartEntries(): void {
   if (typeof window === 'undefined') return;
   try {
-    window.localStorage.removeItem(ORDER_HISTORY_STORAGE_KEY);
+    window.localStorage.removeItem(CART_STORAGE_KEY);
   } catch {
     // Pomijamy błędy czyszczenia pamięci lokalnej
   }
+}
+
+/**
+ * Uzgadnia koszyk z localStorage z bieżącym katalogiem z bazy:
+ * usuwa nieistniejące identyfikatory (np. dawne `art5-a`) i aktualizuje ceny/stany magazynowe.
+ */
+export function reconcileCartWithCatalog(
+  entries: StoredCartEntry[],
+  catalogProducts: Product[]
+): CartItem[] {
+  const byId = new Map(catalogProducts.map((product) => [product.id, product]));
+  const nextItems: CartItem[] = [];
+
+  for (const entry of entries) {
+    const product = byId.get(entry.productId);
+    if (!product || product.stock <= 0) continue;
+    const clampedQuantity = Math.min(product.stock, Math.max(1, entry.quantity));
+    nextItems.push({ product, quantity: clampedQuantity });
+  }
+
+  return nextItems;
 }

@@ -1,13 +1,16 @@
-import { ShoppingBag } from 'lucide-react';
+import { LogIn, LogOut, ShoppingBag } from 'lucide-react';
 
 interface HeaderProps {
   cartCount: number;
   historyCount: number;
-  activeView: 'catalog' | 'detail' | 'checkout' | 'confirmation' | 'history';
+  activeView: 'catalog' | 'detail' | 'checkout' | 'confirmation' | 'history' | 'login';
+  userEmail: string | null;
   onNavigateHome: () => void;
   onNavigateCatalog: () => void;
   onNavigateHistory: () => void;
   onNavigateLegal: () => void;
+  onOpenLogin: () => void;
+  onLogout: () => void;
   onOpenCart: () => void;
 }
 
@@ -15,10 +18,13 @@ export function Header({
   cartCount,
   historyCount,
   activeView,
+  userEmail,
   onNavigateHome,
   onNavigateCatalog,
   onNavigateHistory,
   onNavigateLegal,
+  onOpenLogin,
+  onLogout,
   onOpenCart,
 }: HeaderProps) {
   return (
@@ -37,9 +43,9 @@ export function Header({
         </div>
       </div>
 
-      {/* Strict 3-zone Top Bar Contract */}
+      {/* Top Bar */}
       <header className="sticky top-0 z-30 bg-[#F7F8FA]/95 backdrop-blur-sm border-b border-[#DCE1E8]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-14 flex items-center justify-between gap-8">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-14 flex items-center justify-between gap-4 sm:gap-8">
           {/* Zone 1: Single-element brand wordmark */}
           <button
             type="button"
@@ -72,7 +78,7 @@ export function Header({
                 activeView === 'history' ? 'text-[#003399] font-semibold' : ''
               }`}
             >
-              {historyCount > 0 ? `Historia (${historyCount})` : 'Historia'}
+              {userEmail && historyCount > 0 ? `Historia (${historyCount})` : 'Historia'}
             </button>
             <button
               type="button"
@@ -83,13 +89,41 @@ export function Header({
             </button>
           </nav>
 
-          {/* Zone 3: Single primary action button (Cart) */}
-          <div className="flex items-center shrink-0">
+          {/* Zone 3: Auth state + Cart action */}
+          <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
+            {userEmail ? (
+              <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+                <span
+                  title={userEmail}
+                  className="hidden sm:inline-block text-xs font-medium text-[#4B525C] truncate max-w-[180px]"
+                >
+                  {userEmail}
+                </span>
+                <button
+                  type="button"
+                  onClick={onLogout}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[40px] rounded-lg border border-[#CFD6E0] bg-white text-xs font-medium text-[#111315] hover:bg-[#F3F5F8] transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#003399]"
+                >
+                  <LogOut className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>Wyloguj</span>
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={onOpenLogin}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] rounded-lg border border-[#CFD6E0] bg-white text-xs font-medium text-[#111315] hover:bg-[#F3F5F8] transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#003399]"
+              >
+                <LogIn className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>Zaloguj</span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={onOpenCart}
               aria-label={`Otwórz koszyk, liczba sztuk: ${cartCount}`}
-              className="inline-flex items-center gap-2.5 px-4 py-2 min-h-[40px] rounded-lg bg-[#003399] text-white text-sm font-medium hover:bg-[#002673] active:scale-[0.99] transition-all duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#003399]"
+              className="inline-flex items-center gap-2 px-4 py-2 min-h-[40px] rounded-lg bg-[#003399] text-white text-sm font-medium hover:bg-[#002673] active:scale-[0.99] transition-all duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#003399]"
             >
               <ShoppingBag className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>Koszyk</span>

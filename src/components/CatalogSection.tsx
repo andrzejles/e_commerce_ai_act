@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { ArrowRight, Check, Plus, RefreshCw } from 'lucide-react';
 import type { Product, ProductCategory } from '../types/store';
-import { formatPln, formatProductCount } from '../utils/formatters';
+import { formatPlnFromGrosze, formatProductCount } from '../utils/formatters';
 import { ProductImage } from './ProductImage';
 
 type CategoryFilter = 'Wszystkie' | ProductCategory;
@@ -47,7 +47,11 @@ export function CatalogSection({
   );
 
   const starterProduct = useMemo(
-    () => products.find((p) => p.pricePln === 10) ?? products[0] ?? null,
+    () =>
+      products.find((p) => p.priceGrosze === 1000) ??
+      products.find((p) => p.articleLetter === 'a') ??
+      products[0] ??
+      null,
     [products]
   );
 
@@ -59,9 +63,9 @@ export function CatalogSection({
 
     switch (sortBy) {
       case 'price-asc':
-        return base.sort((a, b) => a.pricePln - b.pricePln);
+        return base.sort((a, b) => a.priceGrosze - b.priceGrosze);
       case 'price-desc':
-        return base.sort((a, b) => b.pricePln - a.pricePln);
+        return base.sort((a, b) => b.priceGrosze - a.priceGrosze);
       case 'name-asc':
         return base.sort((a, b) => a.name.localeCompare(b.name, 'pl'));
       default:
@@ -70,6 +74,7 @@ export function CatalogSection({
   }, [products, activeCategory, sortBy]);
 
   const handleQuickAdd = (product: Product) => {
+    if (product.stock <= 0) return;
     onAddToCart(product, 1);
     setRecentlyAddedId(product.id);
     window.setTimeout(() => {
@@ -122,7 +127,8 @@ export function CatalogSection({
                     className="inline-flex items-center gap-2 px-5 py-3 min-h-[44px] rounded-lg border border-[#CFD6E0] bg-white text-[#111315] text-sm font-medium hover:bg-[#F3F5F8] transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#003399]"
                   >
                     <span>
-                      {starterProduct.name} — {formatPln(starterProduct.pricePln)}
+                      {starterProduct.name} —{' '}
+                      {formatPlnFromGrosze(starterProduct.priceGrosze)}
                     </span>
                   </button>
                 )}
@@ -153,12 +159,23 @@ export function CatalogSection({
                       </p>
                     </div>
                     <span className="font-mono text-sm font-medium text-white tabular-nums whitespace-nowrap shrink-0">
-                      {formatPln(heroProduct.pricePln)}
+                      {formatPlnFromGrosze(heroProduct.priceGrosze)}
                     </span>
                   </div>
                 </button>
-              ) : (
+              ) : isLoading ? (
                 <div className="w-full h-full min-h-[320px] rounded-xl bg-[#ECEFF3] animate-pulse" />
+              ) : (
+                <div className="w-full h-full min-h-[280px] rounded-xl bg-[#F1F3F6] border border-[#DCE1E8] p-8 flex flex-col justify-center gap-2 text-sm text-[#525B68]">
+                  <p className="font-display font-semibold text-[#111315]">
+                    Katalog zasilany przez Supabase
+                  </p>
+                  <p>
+                    {error
+                      ? 'Uzupełnij konfigurację Supabase, aby pobrać osiem produktów z bazy.'
+                      : 'Brak produktów w outlecie.'}
+                  </p>
+                </div>
               )}
             </div>
           </div>
@@ -175,7 +192,11 @@ export function CatalogSection({
             <p className="text-sm text-[#525B68]">
               {isLoading
                 ? 'Wczytywanie katalogu…'
-                : `${formatProductCount(filteredProducts.length)} w wybranym widoku`}
+                : error
+                  ? 'Błąd odczytu katalogu z bazy danych'
+                  : products.length === 0
+                    ? 'Brak produktów w outlecie'
+                    : `${formatProductCount(filteredProducts.length)} w wybranym widoku`}
             </p>
           </div>
 
@@ -223,7 +244,7 @@ export function CatalogSection({
           </div>
         </div>
 
-        {/* Loading State */}
+        {/* State 1: Loading */}
         {isLoading && (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-7 pt-8">
             {Array.from({ length: 6 }).map((_, idx) => (
@@ -243,13 +264,18 @@ export function CatalogSection({
           </div>
         )}
 
-        {/* Error State */}
+        {/* State 2: Error reading from Supabase or missing config */}
         {!isLoading && error && (
-          <div className="mt-10 rounded-xl bg-white border border-[#DCE1E8] p-8 text-center space-y-4">
-            <p className="text-base font-semibold text-[#111315]">
-              Nie udało się wczytać katalogu
+          <div
+            role="alert"
+            className="mt-10 rounded-xl bg-white border border-[#FECACA] p-8 text-center space-y-4"
+          >
+            <p className="font-display text-base font-semibold text-[#991B1B]">
+              Nie udało się wczytać katalogu z bazy danych
             </p>
-            <p className="text-sm text-[#525B68] max-w-md mx-auto">{error}</p>
+            <p className="text-sm text-[#525B68] max-w-lg mx-auto leading-relaxed">
+              {error}
+            </p>
             <button
               type="button"
               onClick={onRetryLoad}
@@ -261,8 +287,28 @@ export function CatalogSection({
           </div>
         )}
 
-        {/* Empty Filter State */}
-        {!isLoading && !error && filteredProducts.length === 0 && (
+        {/* State 3: Empty catalog from DB */}
+        {!isLoading && !error && products.length === 0 && (
+          <div className="mt-10 rounded-xl bg-white border border-[#DCE1E8] p-10 text-center space-y-3">
+            <p className="font-display text-base font-semibold text-[#111315]">
+              Brak produktów w outlecie
+            </p>
+            <p className="text-sm text-[#525B68] max-w-md mx-auto">
+              W tabeli produktów nie ma obecnie żadnych aktywnych pozycji do wyświetlenia.
+            </p>
+            <button
+              type="button"
+              onClick={onRetryLoad}
+              className="inline-flex items-center gap-2 px-4 py-2 min-h-[40px] rounded-lg border border-[#CFD6E0] text-sm font-medium text-[#111315] hover:bg-[#F3F5F8] transition-colors cursor-pointer"
+            >
+              <RefreshCw className="w-4 h-4" aria-hidden="true" />
+              <span>Odśwież katalog</span>
+            </button>
+          </div>
+        )}
+
+        {/* Empty Category Filter State */}
+        {!isLoading && !error && products.length > 0 && filteredProducts.length === 0 && (
           <div className="mt-10 rounded-xl bg-white border border-[#DCE1E8] p-10 text-center space-y-3">
             <p className="text-base font-semibold text-[#111315]">
               Brak zakazanych systemów w tej kategorii
@@ -283,6 +329,7 @@ export function CatalogSection({
             {filteredProducts.map((product) => {
               const inCartQty = cartQuantities[product.id] ?? 0;
               const isJustAdded = recentlyAddedId === product.id;
+              const isOutOfStock = product.stock <= 0;
 
               return (
                 <article
@@ -335,11 +382,15 @@ export function CatalogSection({
                     <div className="mt-5 pt-4 border-t border-[#EDF0F4] flex items-center justify-between gap-3">
                       <div className="flex flex-col">
                         <span className="font-mono text-[15px] font-semibold text-[#111315] tabular-nums">
-                          {formatPln(product.pricePln)}
+                          {formatPlnFromGrosze(product.priceGrosze)}
                         </span>
-                        {inCartQty > 0 && (
+                        {inCartQty > 0 ? (
                           <span className="text-[11px] text-[#525B68] tabular-nums">
                             W koszyku: {inCartQty} szt.
+                          </span>
+                        ) : (
+                          <span className="text-[11px] text-[#525B68] tabular-nums">
+                            Stan: {product.stock} szt.
                           </span>
                         )}
                       </div>
@@ -355,13 +406,16 @@ export function CatalogSection({
                         <button
                           type="button"
                           onClick={() => handleQuickAdd(product)}
-                          className={`inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] rounded-lg text-xs font-semibold transition-all duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#003399] ${
+                          disabled={isOutOfStock}
+                          className={`inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] rounded-lg text-xs font-semibold transition-all duration-150 whitespace-nowrap shrink-0 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#003399] ${
                             isJustAdded
                               ? 'bg-[#15803D] text-white'
                               : 'bg-[#003399] text-white hover:bg-[#002673]'
                           }`}
                         >
-                          {isJustAdded ? (
+                          {isOutOfStock ? (
+                            <span>Brak</span>
+                          ) : isJustAdded ? (
                             <>
                               <Check className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                               <span>Dodano</span>

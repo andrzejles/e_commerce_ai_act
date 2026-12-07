@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ArrowLeft, Check, Minus, Plus, Scale, ShoppingBag } from 'lucide-react';
+import { fetchProductById } from '../services/catalogService';
 import type { Product } from '../types/store';
-import { formatPln } from '../utils/formatters';
+import { formatPlnFromGrosze } from '../utils/formatters';
 import { ProductImage } from './ProductImage';
 
 interface ProductDetailViewProps {
@@ -23,19 +24,44 @@ export function ProductDetailView({
   onAddToCart,
   onAddAndOpenCart,
 }: ProductDetailViewProps) {
+  const [freshProduct, setFreshProduct] = useState<Product>(product);
   const [quantity, setQuantity] = useState(1);
   const [justAdded, setJustAdded] = useState(false);
+
+  useEffect(() => {
+    setFreshProduct(product);
+    setQuantity(1);
+
+    let cancelled = false;
+    void fetchProductById(product.id)
+      .then((row) => {
+        if (!cancelled && row) {
+          setFreshProduct(row);
+        }
+      })
+      .catch(() => {
+        // Zachowujemy produkt z już pobranego katalogu
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [product]);
+
+  const activeProduct = freshProduct;
+  const isOutOfStock = activeProduct.stock <= 0;
 
   const handleDecrease = () => {
     setQuantity((prev) => Math.max(1, prev - 1));
   };
 
   const handleIncrease = () => {
-    setQuantity((prev) => Math.min(product.stock, prev + 1));
+    setQuantity((prev) => Math.min(Math.max(1, activeProduct.stock), prev + 1));
   };
 
   const handleAdd = () => {
-    onAddToCart(product, quantity);
+    if (isOutOfStock) return;
+    onAddToCart(activeProduct, quantity);
     setJustAdded(true);
     window.setTimeout(() => setJustAdded(false), 1000);
   };
@@ -54,7 +80,7 @@ export function ProductDetailView({
         </button>
 
         <span className="font-mono text-xs text-[#525B68] tabular-nums">
-          {product.sku}
+          {activeProduct.sku}
         </span>
       </div>
 
@@ -64,15 +90,15 @@ export function ProductDetailView({
         <div className="lg:col-span-7 space-y-4">
           <div className="aspect-[4/3] w-full rounded-xl overflow-hidden bg-[#ECEFF3] border border-[#DCE1E8]">
             <ProductImage
-              src={product.imageUrl}
-              visualVariant={product.visualVariant}
-              alt={product.name}
+              src={activeProduct.imageUrl}
+              visualVariant={activeProduct.visualVariant}
+              alt={activeProduct.name}
               priority
               className="w-full h-full object-cover"
             />
           </div>
           <p className="text-xs text-[#525B68]">
-            Status regulacyjny: {product.origin}
+            Status regulacyjny: {activeProduct.origin}
           </p>
         </div>
 
@@ -81,29 +107,29 @@ export function ProductDetailView({
           <div className="space-y-3">
             <div className="flex flex-wrap items-center gap-2.5">
               <span className="inline-block font-mono text-xs font-semibold tracking-tight text-[#003399] bg-[#EEF2FA] border border-[#C9D6F0] px-2.5 py-0.5 rounded">
-                {product.legalArticleShort}
+                {activeProduct.legalArticleShort}
               </span>
               <span className="text-xs text-[#525B68]">
-                {product.category}
+                {activeProduct.category} · Stan: {activeProduct.stock} szt.
               </span>
             </div>
 
             <h1 className="font-display text-3xl sm:text-4xl font-bold tracking-tight text-[#111315] text-balance leading-tight">
-              {product.name}
+              {activeProduct.name}
             </h1>
 
             <p className="text-xs font-medium text-[#4B525C] inline-flex items-center gap-1.5">
               <Scale className="w-3.5 h-3.5 text-[#003399] shrink-0" aria-hidden="true" />
-              <span>Podstawa prawna: {product.legalBasisFull}</span>
+              <span>Podstawa prawna: {activeProduct.legalBasisFull}</span>
             </p>
 
             <p className="font-mono text-2xl font-semibold text-[#111315] tabular-nums pt-1">
-              {formatPln(product.pricePln)}
+              {formatPlnFromGrosze(activeProduct.priceGrosze)}
             </p>
           </div>
 
           <p className="text-[15px] text-[#464D57] leading-relaxed">
-            {product.description}
+            {activeProduct.description}
           </p>
 
           {/* Quantity & Primary Purchase Controls */}
@@ -116,7 +142,7 @@ export function ProductDetailView({
                 <button
                   type="button"
                   onClick={handleDecrease}
-                  disabled={quantity <= 1}
+                  disabled={quantity <= 1 || isOutOfStock}
                   aria-label="Zmniejsz ilość"
                   className="w-11 h-11 inline-flex items-center justify-center text-[#111315] hover:bg-[#F3F5F8] disabled:opacity-40 disabled:cursor-not-allowed transition-colors rounded-l-lg cursor-pointer"
                 >
@@ -128,7 +154,7 @@ export function ProductDetailView({
                 <button
                   type="button"
                   onClick={handleIncrease}
-                  disabled={quantity >= product.stock}
+                  disabled={quantity >= activeProduct.stock || isOutOfStock}
                   aria-label="Zwiększ ilość"
                   className="w-11 h-11 inline-flex items-center justify-center text-[#111315] hover:bg-[#F3F5F8] disabled:opacity-40 disabled:cursor-not-allowed transition-colors rounded-r-lg cursor-pointer"
                 >
@@ -139,13 +165,16 @@ export function ProductDetailView({
               <button
                 type="button"
                 onClick={handleAdd}
-                className={`flex-1 min-w-[200px] inline-flex items-center justify-center gap-2 px-6 py-3 min-h-[44px] rounded-lg text-sm font-semibold transition-all duration-150 whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#003399] ${
+                disabled={isOutOfStock}
+                className={`flex-1 min-w-[200px] inline-flex items-center justify-center gap-2 px-6 py-3 min-h-[44px] rounded-lg text-sm font-semibold transition-all duration-150 whitespace-nowrap disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#003399] ${
                   justAdded
                     ? 'bg-[#15803D] text-white'
                     : 'bg-[#003399] text-white hover:bg-[#002673]'
                 }`}
               >
-                {justAdded ? (
+                {isOutOfStock ? (
+                  <span>Brak w magazynie</span>
+                ) : justAdded ? (
                   <>
                     <Check className="w-4 h-4 shrink-0" aria-hidden="true" />
                     <span>Dodano do koszyka</span>
@@ -154,7 +183,8 @@ export function ProductDetailView({
                   <>
                     <ShoppingBag className="w-4 h-4 shrink-0" aria-hidden="true" />
                     <span>
-                      Dodaj do koszyka · {formatPln(product.pricePln * quantity)}
+                      Dodaj do koszyka ·{' '}
+                      {formatPlnFromGrosze(activeProduct.priceGrosze * quantity)}
                     </span>
                   </>
                 )}
@@ -163,8 +193,9 @@ export function ProductDetailView({
 
             <button
               type="button"
-              onClick={() => onAddAndOpenCart(product, quantity)}
-              className="w-full inline-flex items-center justify-center px-5 py-2.5 min-h-[42px] rounded-lg border border-[#CFD6E0] bg-white text-sm font-medium text-[#111315] hover:bg-[#F3F5F8] transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#003399]"
+              onClick={() => onAddAndOpenCart(activeProduct, quantity)}
+              disabled={isOutOfStock}
+              className="w-full inline-flex items-center justify-center px-5 py-2.5 min-h-[42px] rounded-lg border border-[#CFD6E0] bg-white text-sm font-medium text-[#111315] hover:bg-[#F3F5F8] disabled:opacity-45 disabled:cursor-not-allowed transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#003399]"
             >
               Dodaj i otwórz koszyk
             </button>
@@ -186,7 +217,7 @@ export function ProductDetailView({
               Karta katalogowa i parametry zakazu
             </h2>
             <dl className="divide-y divide-[#EDF0F4]">
-              {product.specs.map((spec) => (
+              {activeProduct.specs.map((spec) => (
                 <div
                   key={spec.label}
                   className="py-2.5 flex items-baseline justify-between gap-4 text-sm"
@@ -247,7 +278,7 @@ export function ProductDetailView({
                     </p>
                   </div>
                   <span className="font-mono text-sm font-semibold text-[#111315] tabular-nums whitespace-nowrap shrink-0">
-                    {formatPln(item.pricePln)}
+                    {formatPlnFromGrosze(item.priceGrosze)}
                   </span>
                 </div>
               </button>

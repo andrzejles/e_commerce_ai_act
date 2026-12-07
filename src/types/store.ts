@@ -23,6 +23,7 @@ export interface Product {
   name: string;
   category: ProductCategory;
   pricePln: number;
+  priceGrosze: number;
   shortDescription: string;
   description: string;
   imageUrl?: string;
@@ -31,6 +32,8 @@ export interface Product {
   origin: string;
   specs: ProductSpec[];
   note?: string;
+  active?: boolean;
+  createdAt?: string;
 }
 
 export interface CartItem {
@@ -45,19 +48,28 @@ export interface DeliveryOption {
   label: string;
   eta: string;
   pricePln: number;
+  priceGrosze: number;
 }
 
-export type OrderStatus = 'Zablokowane — art. 5';
+export interface OrderItemRecord {
+  productId: string;
+  productName: string;
+  quantity: number;
+  unitPricePln: number;
+  unitPriceGrosze: number;
+  lineTotalGrosze: number;
+}
 
 export interface SimulationOrder {
+  id: string;
+  orderNo: string;
   orderNumber: string;
   createdAt: string;
-  status: OrderStatus;
-  customerName: string;
-  customerEmail: string;
-  deliveryMethod: DeliveryOption;
-  items: CartItem[];
-  subtotalPln: number;
-  shippingPln: number;
+  createdAtFormatted: string;
+  status: string;
+  deliveryMethodId: string;
+  deliveryMethodLabel: string;
   totalPln: number;
+  totalGrosze: number;
+  items: OrderItemRecord[];
 }

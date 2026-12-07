@@ -1,15 +1,17 @@
 import { ArrowLeft, ClipboardList, ShieldAlert } from 'lucide-react';
 import type { SimulationOrder } from '../types/store';
-import { formatPln } from '../utils/formatters';
+import { formatPlnFromGrosze } from '../utils/formatters';
 
 interface SimulationConfirmationViewProps {
   order: SimulationOrder;
+  userEmail: string | null;
   onStartNewSimulation: () => void;
   onOpenHistory: () => void;
 }
 
 export function SimulationConfirmationView({
   order,
+  userEmail,
   onStartNewSimulation,
   onOpenHistory,
 }: SimulationConfirmationViewProps) {
@@ -30,10 +32,15 @@ export function SimulationConfirmationView({
           </h1>
 
           <p className="text-sm text-[#4B525C] leading-relaxed max-w-2xl">
-            Dziękujemy za udział w symulacji,{' '}
-            <span className="font-medium text-[#111315]">{order.customerName}</span>.
             Żaden produkt z katalogu nie istnieje i nie może zostać legalnie wprowadzony
             do obrotu w UE — nie pobrano żadnych środków finansowych.
+            {userEmail ? (
+              <>
+                {' '}
+                Zapisano na koncie{' '}
+                <span className="font-mono font-medium text-[#111315]">{userEmail}</span>.
+              </>
+            ) : null}
           </p>
 
           {/* Clean unboxed order metadata */}
@@ -47,7 +54,7 @@ export function SimulationConfirmationView({
             <div>
               <dt className="text-xs text-[#525B68]">Data rejestracji</dt>
               <dd className="font-medium text-[#111315] tabular-nums mt-0.5">
-                {order.createdAt}
+                {order.createdAtFormatted}
               </dd>
             </div>
             <div>
@@ -57,7 +64,7 @@ export function SimulationConfirmationView({
           </dl>
         </div>
 
-        {/* Itemized Receipt Table */}
+        {/* Itemized Receipt Table from DB order_items */}
         <div className="space-y-4">
           <h2 className="font-display text-base font-semibold text-[#111315]">
             Wykaz zablokowanych pozycji
@@ -74,22 +81,19 @@ export function SimulationConfirmationView({
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#EDF0F4] text-sm">
-                {order.items.map(({ product, quantity }) => (
-                  <tr key={product.id}>
+                {order.items.map((item) => (
+                  <tr key={`${item.productId}-${item.productName}`}>
                     <td className="py-3.5 pr-4">
-                      <p className="font-medium text-[#111315]">{product.name}</p>
-                      <p className="font-mono text-xs text-[#003399] tabular-nums">
-                        {product.legalArticleShort}
-                      </p>
+                      <p className="font-medium text-[#111315]">{item.productName}</p>
                     </td>
                     <td className="py-3.5 px-3 text-right font-mono text-[#111315] tabular-nums whitespace-nowrap">
-                      {quantity} szt.
+                      {item.quantity} szt.
                     </td>
                     <td className="py-3.5 px-3 text-right font-mono text-[#4B525C] tabular-nums whitespace-nowrap">
-                      {formatPln(product.pricePln)}
+                      {formatPlnFromGrosze(item.unitPriceGrosze)}
                     </td>
                     <td className="py-3.5 pl-3 text-right font-mono font-semibold text-[#111315] tabular-nums whitespace-nowrap">
-                      {formatPln(product.pricePln * quantity)}
+                      {formatPlnFromGrosze(item.lineTotalGrosze)}
                     </td>
                   </tr>
                 ))}
@@ -99,8 +103,10 @@ export function SimulationConfirmationView({
 
           <div className="pt-4 border-t border-[#DCE1E8] space-y-2 text-sm">
             <div className="flex items-center justify-between text-[#4B525C]">
-              <span>Wartość produktów</span>
-              <span className="font-mono tabular-nums">{formatPln(order.subtotalPln)}</span>
+              <span>Sposób realizacji</span>
+              <span className="text-right font-medium text-[#111315]">
+                {order.deliveryMethodLabel}
+              </span>
             </div>
             <div className="flex items-center justify-between text-[#4B525C]">
               <span>Gratis do zamówienia</span>
@@ -113,7 +119,7 @@ export function SimulationConfirmationView({
                 Łączna kwota symulacji
               </span>
               <span className="font-mono text-xl font-bold text-[#111315] tabular-nums">
-                {formatPln(order.totalPln)}
+                {formatPlnFromGrosze(order.totalGrosze)}
               </span>
             </div>
           </div>

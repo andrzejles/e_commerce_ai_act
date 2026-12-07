@@ -5,8 +5,27 @@ const plnFormatter = new Intl.NumberFormat('pl-PL', {
   maximumFractionDigits: 2,
 });
 
+export function toGrosze(amount: number | string): number {
+  if (typeof amount === 'number') {
+    if (!Number.isFinite(amount)) return 0;
+    return Math.round(amount * 100);
+  }
+  const normalized = amount.trim().replace(/\s+/g, '').replace(',', '.');
+  const parsed = Number(normalized);
+  if (!Number.isFinite(parsed)) return 0;
+  return Math.round(parsed * 100);
+}
+
+export function fromGrosze(grosze: number): number {
+  return Math.round(grosze) / 100;
+}
+
 export function formatPln(amount: number): string {
   return plnFormatter.format(amount);
+}
+
+export function formatPlnFromGrosze(grosze: number): string {
+  return plnFormatter.format(fromGrosze(grosze));
 }
 
 export function formatProductCount(count: number): string {
@@ -23,12 +42,17 @@ export function formatPiecesCount(count: number): string {
   return `${count} szt.`;
 }
 
-export function generateSimulationOrderNumber(): string {
-  const randomPart = Math.floor(1000 + Math.random() * 9000);
-  return `ART5-2026-${randomPart}`;
+export function formatOrderNumber(orderNo: string | number): string {
+  const raw = String(orderNo).trim();
+  if (raw.startsWith('ART5-')) return raw;
+  return `ART5-${raw}`;
 }
 
-export function formatOrderTimestamp(date: Date): string {
+export function formatOrderIsoTimestamp(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) {
+    return iso;
+  }
   return new Intl.DateTimeFormat('pl-PL', {
     day: '2-digit',
     month: 'long',

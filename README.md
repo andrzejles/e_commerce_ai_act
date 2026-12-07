@@ -34,3 +34,51 @@ W rezultacie w sklepie znajduje się dokładnie **osiem produktów** — po jedn
 3. **Potwierdzenie i historia zamówień** — każde zatwierdzone zamówienie otrzymuje numer i komunikat o przekazaniu do krajowego organu nadzoru rynku, a w historii widnieje ze statusem **`Zablokowane — art. 5`**.
 4. **Symulacja błędu zapisu (`?fail=1`)** — dodanie parametru `?fail=1` do adresu URL (lub włączenie przełącznika testowego w podsumowaniu) powoduje wycofanie transakcji z komunikatem: *„Transakcja wycofana. Przynajmniej baza danych przestrzega zasad”* oraz zachowanie zawartości koszyka.
 5. **Gotowość do podpięcia Supabase** — pobieranie katalogu (`fetchCatalog`) oraz zapis zamówień (`submitSimulatedOrder`) są wydzielone w pliku `src/services/catalogService.ts` wraz z typami wierszy i gotowymi szablonami zapytań Supabase.
+
+## Ścieżka zakupu
+
+```mermaid
+flowchart TD
+  subgraph PUB["Część publiczna — bez logowania (rola anon)"]
+    K["Katalog<br/>8 produktów z tabeli products"] --> S["Szczegóły produktu<br/>podstawa prawna, specyfikacja"]
+    K -- "Dodaj do koszyka" --> C
+    S -- "Dodaj do koszyka" --> C["Koszyk w localStorage<br/>zmiana ilości, usuwanie, suma"]
+  end
+  C -- "Złóż zamówienie<br/>nieaktywne przy pustym koszyku" --> G{"Jest sesja?"}
+  K -- "Moje zamówienia" --> G2{"Jest sesja?"}
+  G -- "nie" --> L["Logowanie<br/>e-mail + hasło, Supabase Auth"]
+  G2 -- "nie" --> L
+  L -- "powrót, koszyk zachowany" --> Z
+  L -- "powrót" --> H
+  subgraph PRIV["Wymaga sesji (rola authenticated)"]
+    G -- "tak" --> Z["Podsumowanie zamówienia<br/>sposób dostawy, bez danych osobowych"]
+    Z -- "rpc place_order" --> D{"Zapis w jednej transakcji"}
+    D -- "sukces" --> P["Potwierdzenie<br/>ART5-1001, koszyk wyczyszczony"]
+    D -- "błąd" --> E["Komunikat błędu<br/>koszyk zachowany, brak zapisu"]
+    P --> H["Historia zamówień<br/>tylko własne, RLS"]
+    G2 -- "tak" --> H
+  end
+  E -. "popraw i spróbuj ponownie" .-> C
+```
+
+### Ekrany i dostęp
+
+| Ekran | Logowanie | Dane | Operacja w Supabase |
+|---|---|---|---|
+| Katalog | nie | `products` (aktywne) | `select` — polityka dla `anon` i `authenticated` |
+| Szczegóły produktu | nie | jeden wiersz `products` | `select … eq('id', …)` |
+| Koszyk | nie | `localStorage` przeglądarki | brak — nic nie trafia do bazy |
+| Logowanie | — | e-mail + hasło | `auth.signInWithPassword` |
+| Podsumowanie zamówienia | **tak** | koszyk + sposób dostawy | brak (dopiero przy zatwierdzeniu) |
+| Potwierdzenie | **tak** | zapisane zamówienie | `rpc('place_order')`, potem `select` własnego zamówienia |
+| Historia zamówień | **tak** | `orders` + `order_items` | `select` — RLS zwraca tylko wiersze właściciela |
+
+### Kiedy logowanie i dlaczego
+
+- **Katalog, szczegóły i koszyk są publiczne.** Przeglądanie nie wymaga konta, a koszyk żyje w `localStorage`, więc nie potrzebuje bazy ani sesji.
+- **Logowanie dopiero przy „Złóż zamówienie” i przy historii.** Zapis zamówienia musi mieć właściciela (`orders.user_id`), a funkcja `place_order` ustala go z sesji (`auth.uid()`). Bez sesji funkcja odrzuca wywołanie, a rola `anon` nie ma nawet prawa jej uruchomić.
+- **Koszyk przetrwa logowanie.** Po zalogowaniu użytkownik wraca do podsumowania z tym samym koszykiem — logowanie nie przerywa zakupu.
+- **Błąd zapisu nie gubi koszyka.** Funkcja działa w jednej transakcji: przy błędzie nie zostaje ani nagłówek, ani pozycje, a koszyk zostaje w przeglądarce do ponownej próby.
+- **Wylogowanie czyści historię z ekranu.** Dane poprzedniego konta nie mogą zostać widoczne dla kolejnej osoby przy tym samym komputerze.
+- **Nie zbieramy danych osobowych ani adresów.** Zgodnie z treścią zadania pomijamy płatności i adresy dostawy; e-mail pochodzi z konta w Supabase Auth.
+

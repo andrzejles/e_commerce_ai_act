@@ -8,6 +8,7 @@ Satyryczny symulator sklepu internetowego prezentujący katalog systemów AI zak
 
 | | |
 |---|---|
+| **Autorzy** | Katarzyna Lewandowska (nr indeksu: TODO) · Agnieszka Wicińska (nr indeksu: TODO) · Andrzej Leśniewski (nr indeksu: 56397) |
 | **Aplikacja** | https://andrzejles.github.io/e_commerce_ai_act/ |
 | **Repozytorium** | https://github.com/andrzejles/e_commerce_ai_act |
 | **Stos** | React + Vite (Google AI Studio, tryb Build) · Supabase (PostgreSQL, Auth, RLS) · GitHub Pages |
